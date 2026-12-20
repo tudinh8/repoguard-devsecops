@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RepoGuard.Api/RepoGuard.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RepoGuard.Tests/RepoGuard.Tests.csproj" />
+  </Folder>
+</Solution>
