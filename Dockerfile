@@ -2,6 +2,8 @@ FROM golang:1 AS gitleaks
 ARG GITLEAKS_VERSION=8.30.1
 RUN git clone --quiet --depth 1 --branch v${GITLEAKS_VERSION} https://github.com/gitleaks/gitleaks.git /src \
     && cd /src \
+    && go get -u ./... \
+    && go mod tidy \
     && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/gitleaks .
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
