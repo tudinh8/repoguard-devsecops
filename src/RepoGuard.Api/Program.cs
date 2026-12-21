@@ -1,8 +1,11 @@
+using RepoGuard.Api.Scanning;                          // THÊM 1
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddSingleton<ScanService>();          // THÊM 2
 
 var app = builder.Build();
 
@@ -14,28 +17,24 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-var summaries = new[]
+// THÊM 3: endpoint quét repo
+app.MapPost("/api/scans", async (ScanRequest request, ScanService scanner, CancellationToken ct) =>
 {
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
+    if (!RepoUrlValidator.TryValidate(request.RepoUrl, out var repoUrl))
+        return Results.BadRequest(new { error = "Chỉ chấp nhận URL repo GitHub public dạng https://github.com/<owner>/<repo>" });
 
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast =  Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
+    try
+    {
+        return Results.Ok(await scanner.ScanAsync(repoUrl, ct));
+    }
+    catch (OperationCanceledException)
+    {
+        return Results.StatusCode(StatusCodes.Status504GatewayTimeout);
+    }
+    catch (InvalidOperationException)
+    {
+        return Results.Problem("Không quét được repo (không tồn tại, là private hoặc công cụ lỗi).", statusCode: 502);
+    }
+});
 
 app.Run();
-
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}
