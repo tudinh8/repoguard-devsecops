@@ -1,0 +1,80 @@
+name: supply-chain
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  sbom:
+    name: sbom
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build image
+        run: docker build -t repoguard:ci .
+      - name: Generate SBOM (CycloneDX)
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD":/out \
+            aquasec/trivy:0.65.0 image \
+            --format cyclonedx --output /out/sbom.cdx.json \
+            --skip-version-check repoguard:ci
+      - name: Show SBOM summary
+        run: |
+          echo "Components in SBOM: $(jq '.components | length' sbom.cdx.json)"
+          jq -r '.components[].name' sbom.cdx.json | sort -u | head -20
+
+  publish-sign:
+    name: publish-sign
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: sbom
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: sigstore/cosign-installer@v3
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_ACTOR: ${{ github.actor }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+      - name: Build and push image
+        id: build
+        run: |
+          docker build -t "$IMAGE:$GITHUB_SHA" .
+          docker push "$IMAGE:$GITHUB_SHA"
+          REF=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA")
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+      - name: Generate SBOM
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD":/out \
+            aquasec/trivy:0.65.0 image \
+            --format cyclonedx --output /out/sbom.cdx.json \
+            --skip-version-check "$IMAGE:$GITHUB_SHA"
+      - name: Sign image (keyless)
+        env:
+          REF: ${{ steps.build.outputs.ref }}
+        run: cosign sign --yes "$REF"
+      - name: Attach SBOM attestation
+        env:
+          REF: ${{ steps.build.outputs.ref }}
+        run: cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "$REF"
+      - name: Verify signature
+        env:
+          REF: ${{ steps.build.outputs.ref }}
+        run: |
+          cosign verify "$REF" \
+            --certificate-identity-regexp "^https://github.com/${{ github.repository }}/" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
