@@ -1,0 +1,25 @@
+name: iac
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checkov:
+    name: checkov
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Checkov
+        run: |
+          python3 -m venv .venv
+          . .venv/bin/activate
+          pip install --quiet checkov==3.3.26
+      - name: Scan Terraform
+        run: |
+          . .venv/bin/activate
+          checkov -d infra --framework terraform --compact
