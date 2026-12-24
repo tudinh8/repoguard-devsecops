@@ -1,23 +1,35 @@
-using RepoGuard.Api.Scanning;                          // THÊM 1
+using System.Threading.RateLimiting;
+using RepoGuard.Api.Scanning;
+using RepoGuard.Api.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
-builder.Services.AddSingleton<ScanService>();          // THÊM 2
+builder.Services.AddSingleton<ScanService>();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("scan", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
 app.UseHttpsRedirection();
+app.UseRateLimiter();
 
-// THÊM 3: endpoint quét repo
 app.MapPost("/api/scans", async (ScanRequest request, ScanService scanner, CancellationToken ct) =>
 {
     if (!RepoUrlValidator.TryValidate(request.RepoUrl, out var repoUrl))
@@ -35,6 +47,8 @@ app.MapPost("/api/scans", async (ScanRequest request, ScanService scanner, Cance
     {
         return Results.Problem("Không quét được repo (không tồn tại, là private hoặc công cụ lỗi).", statusCode: 502);
     }
-});
+})
+.AddEndpointFilter<ApiKeyFilter>()
+.RequireRateLimiting("scan");
 
 app.Run();
