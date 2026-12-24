@@ -39,6 +39,11 @@ resource "azurerm_container_app" "api" {
   resource_group_name          = azurerm_resource_group.main.name
   revision_mode                = "Single"
 
+  secret {
+    name  = "api-key"
+    value = var.api_key
+  }
+
   template {
     min_replicas = 0
     max_replicas = 2
@@ -48,6 +53,16 @@ resource "azurerm_container_app" "api" {
       image  = var.image
       cpu    = 0.5
       memory = "1Gi"
+
+      env {
+        name        = "RepoGuard__ApiKey"
+        secret_name = "api-key"
+      }
+
+      env {
+        name  = "ASPNETCORE_FORWARDEDHEADERS_ENABLED"
+        value = "true"
+      }
     }
   }
 
@@ -62,22 +77,7 @@ resource "azurerm_container_app" "api" {
     }
   }
 }
-resource "azurerm_network_security_group" "demo" {
-  name                = "nsg-repoguard-demo"
-  location            = azurerm_resource_group.main.location
-  resource_group_name = azurerm_resource_group.main.name
-}
 
-resource "azurerm_network_security_rule" "ssh_demo" {
-  name                        = "allow-ssh-from-internet"
-  priority                    = 100
-  direction                   = "Inbound"
-  access                      = "Allow"
-  protocol                    = "Tcp"
-  source_port_range           = "*"
-  destination_port_range      = "22"
-  source_address_prefix       = "10.0.0.0/24"
-  destination_address_prefix  = "*"
-  resource_group_name         = azurerm_resource_group.main.name
-  network_security_group_name = azurerm_network_security_group.demo.name
+output "app_url" {
+  value = "https://${azurerm_container_app.api.ingress[0].fqdn}"
 }
