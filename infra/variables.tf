@@ -5,7 +5,7 @@ variable "subscription_id" {
 
 variable "location" {
   type    = string
-  default = "southeastasia"
+  default = "eastasia"
 }
 
 variable "environment" {
