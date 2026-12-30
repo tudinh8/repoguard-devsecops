@@ -1,0 +1,51 @@
+name: dast
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  zap-api-scan:
+    name: zap-api-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build image
+        run: docker build -t repoguard:dast .
+      - name: Start RepoGuard (development mode, throwaway test key)
+        run: |
+          docker run -d --name repoguard -p 8080:8080 \
+            -e ASPNETCORE_ENVIRONMENT=Development \
+            -e RepoGuard__ApiKey=ci-dast-key \
+            -e RepoGuard__RateLimitPerMinute=1000 \
+            repoguard:dast
+          code=000
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/openapi/v1.json || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          echo "OpenAPI document: HTTP $code"
+          [ "$code" = "200" ] || { docker logs repoguard; exit 1; }
+      - name: Run ZAP API scan
+        run: |
+          set -o pipefail
+          mkdir -p zap-out && chmod 777 zap-out
+          docker run --rm --network host -v "$PWD/zap-out:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:2.17.0 zap-api-scan.py \
+              -t http://localhost:8080/openapi/v1.json -f openapi \
+              -r report.html -J report.json -I \
+              -z "-config replacer.full_list(0).description=apikey -config replacer.full_list(0).enabled=true -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=X-Api-Key -config replacer.full_list(0).regex=false -config replacer.full_list(0).replacement=ci-dast-key" \
+            2>&1 | tee zap.log
+      - name: Publish summary
+        if: always()
+        run: |
+          { echo '### ZAP API scan'; echo; echo '```'; grep -E '^(PASS|WARN|FAIL)' zap.log || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Show application log
+        if: always()
+        run: docker logs repoguard | tail -n 40
