@@ -1,0 +1,44 @@
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_digest:
+        description: "Image digest to deploy, for example sha256:..."
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: deploy
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate digest
+        env:
+          DIGEST: ${{ inputs.image_digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Invalid digest"; exit 1; }
+      - name: Login to Azure with OIDC
+        env:
+          CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" | jq -r .value)
+          echo "::add-mask::$TOKEN"
+          az login --service-principal -u "$CLIENT_ID" -t "$TENANT_ID" --federated-token "$TOKEN" --output none
+          az account set --subscription "$SUBSCRIPTION_ID"
+      - name: Update container app image
+        env:
+          DIGEST: ${{ inputs.image_digest }}
+        run: |
+          az containerapp update \
+            --name ca-repoguard-api \
+            --resource-group rg-repoguard-dev \
+            --image "ghcr.io/${{ github.repository }}@${DIGEST}" \
+            --output none
+          echo "Deployed ghcr.io/${{ github.repository }}@${DIGEST}"
