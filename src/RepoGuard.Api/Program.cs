@@ -6,6 +6,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
 builder.Services.AddSingleton<ScanService>();
+// Đọc cấu hình Rate limit từ appsettings.json và bên dưới là cấu hình Rate limit
 var rateLimitPerMinute = builder.Configuration.GetValue<int>("RepoGuard:RateLimitPerMinute", 5);
 builder.Services.AddRateLimiter(options => 
 {
@@ -22,6 +23,13 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+    context.Response.Headers["Cache-Control"] = "no-store";
+    await next();
+});
 
 if (app.Environment.IsDevelopment())
 {
