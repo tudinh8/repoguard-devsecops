@@ -25,6 +25,8 @@ Ranh giới tin cậy: Internet, container trên Azure, và nội dung repo bên
 | T14 | ? | [Mối đe dọa do bạn tự nghĩ ra, điền vào đây] | [Biện pháp] | [Trạng thái] |
 | T15 | I | [Lộ API key hoặc secret trong file trạng thái Terraform] | [.gitignore chặn tfstate; Gitleaks; hướng phát triển: lưu state từ xa có mã hóa] | Một phần |
 | T16 | D | [Tiêu tốn tiền cloud ngoài ý muốn (Denial of Wallet)] | [Ngân sách và cảnh báo, min_replicas = 0, xóa hạ tầng sau demo] | Xong |
+| T17 | I | [Lộ tài liệu API và thiếu header bảo mật trong phản hồi] | [OpenAPI chỉ bật ở Development; header nosniff, same-origin, no-store; ZAP chạy mỗi PR] | Xong (ảnh 28, 28b) | 
+
 ## 3. Rủi ro còn lại và hướng phát triển
 - API key dùng chung chưa phân biệt được từng người dùng; hướng phát triển là key theo người dùng hoặc đăng nhập OAuth.
 - Giới hạn tần suất theo IP cần đọc IP thật từ X-Forwarded-For khi chạy phía sau bộ cân bằng tải của cloud.
