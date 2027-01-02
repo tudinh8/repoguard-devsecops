@@ -6,7 +6,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
 builder.Services.AddSingleton<ScanService>();
-builder.Services.AddRateLimiter(options =>
+var rateLimitPerMinute = builder.Configuration.GetValue<int>("RepoGuard:RateLimitPerMinute", 5);
+builder.Services.AddRateLimiter(options => 
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy("scan", httpContext =>
@@ -14,7 +15,7 @@ builder.Services.AddRateLimiter(options =>
             httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 5,
+                PermitLimit = rateLimitPerMinute,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
