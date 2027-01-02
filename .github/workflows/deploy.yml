@@ -35,10 +35,10 @@ jobs:
       - name: Update container app image
         env:
           DIGEST: ${{ inputs.image_digest }}
-        run: |
-          az containerapp update \
-            --name ca-repoguard-api \
-            --resource-group rg-repoguard-dev \
-            --image "ghcr.io/${{ github.repository }}@${DIGEST}" \
-            --output none
-          echo "Deployed ghcr.io/${{ github.repository }}@${DIGEST}"
+          run: |
+        az containerapp update \
+          --name ca-repoguard-api \
+          --resource-group rg-region-test \
+          --image "ghcr.io/${{ github.repository }}@${DIGEST}" \
+          --output none
+        echo "Deployed ghcr.io/${{ github.repository }}@${DIGEST}"
